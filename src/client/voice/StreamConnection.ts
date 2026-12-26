@@ -7,6 +7,7 @@ export class StreamConnection extends BaseMediaConnection {
 
   public override setSpeaking(speaking: boolean): void {
     if (!this.webRtcParams) throw new Error("WebRTC connection not ready");
+    this._speaking = speaking;
     this.sendOpcode(VoiceOpCodes.SPEAKING, {
       delay: 0,
       speaking: speaking ? 2 : 0,

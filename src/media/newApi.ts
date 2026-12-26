@@ -1708,13 +1708,27 @@ export async function playStream2(
   conn.setPacketizer(videoCodecMap[video.codec]);
   conn.mediaConnection.setSpeaking(true);
   const { width, height, frameRate } = mergedOptions;
-  conn.mediaConnection.setVideoAttributes(true, {
+  const videoAttributes = {
     width: Math.round(typeof width === "function" ? width(video) : width),
     height: Math.round(typeof height === "function" ? height(video) : height),
     fps: Math.round(
       typeof frameRate === "function" ? frameRate(video) : frameRate,
     ),
-  });
+  };
+  conn.mediaConnection.setVideoAttributes(true, videoAttributes);
+
+  // Restore packetizers and media state after a voice/WebRTC reconnect.
+  const onConnectionReady = () => {
+    try {
+      conn.setPacketizer(videoCodecMap[video.codec]);
+      conn.mediaConnection.setSpeaking(true);
+      conn.mediaConnection.setVideoAttributes(true, videoAttributes);
+    } catch (err) {
+      logger.error(err, "Failed to restore media state after reconnect");
+    }
+  };
+  conn.mediaConnection.on("ready", onConnectionReady);
+  cleanupFuncs.push(() => conn.mediaConnection.off("ready", onConnectionReady));
 
   const vStream = new VideoStream(conn);
   video.stream.pipe(vStream);

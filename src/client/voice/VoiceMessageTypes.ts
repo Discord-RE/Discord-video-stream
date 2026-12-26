@@ -19,7 +19,7 @@ type SimulcastInfo = {
   quality: number;
 };
 
-type CodecPayloadType =
+export type CodecPayloadType =
   | {
       name: string;
       type: "audio";
@@ -40,6 +40,7 @@ export namespace Message {
   // Request messages
   export type Identify = {
     server_id: string;
+    channel_id: string;
     user_id: string;
     session_id: string;
     token: string;
@@ -50,9 +51,10 @@ export namespace Message {
 
   export type Resume = {
     server_id: string;
+    channel_id: string;
     session_id: string;
     token: string;
-    seq_ack: number;
+    seq_ack?: number;
   };
 
   export type Heartbeat = {
@@ -114,7 +116,7 @@ export namespace Message {
   };
 
   export type Speaking = {
-    speaking: 0 | 1 | 2;
+    speaking: number;
     delay: number;
     ssrc: number;
   };
@@ -129,13 +131,20 @@ export namespace Message {
         mode: string;
       }
     | {
-        media_session_id: number;
+        media_session_id: string;
         sdp: string;
       }
   );
 
   export type HeartbeatAck = {
     t: number;
+  };
+
+  export type SessionUpdate = {
+    audio_codec?: string;
+    video_codec?: string;
+    media_session_id?: string;
+    keyframe_interval?: number;
   };
 
   export type ClientsConnect = {
@@ -178,6 +187,7 @@ export namespace GatewayResponse {
     d: T;
     seq?: number;
   };
+  export type Heartbeat = Generic<VoiceOpCodes.HEARTBEAT, Message.Heartbeat>;
   export type Hello = Generic<VoiceOpCodes.HELLO, Message.Hello>;
   export type Ready = Generic<VoiceOpCodes.READY, Message.Ready>;
   export type Resumed = Generic<VoiceOpCodes.RESUMED, null>;
@@ -210,9 +220,14 @@ export namespace GatewayResponse {
     VoiceOpCodes.DAVE_PREPARE_EPOCH,
     Message.DavePrepareEpoch
   >;
+  export type SessionUpdate = Generic<
+    VoiceOpCodes.SESSION_UPDATE,
+    Message.SessionUpdate
+  >;
 }
 
 export type GatewayResponse =
+  | GatewayResponse.Heartbeat
   | GatewayResponse.Hello
   | GatewayResponse.Ready
   | GatewayResponse.Resumed
@@ -223,7 +238,8 @@ export type GatewayResponse =
   | GatewayResponse.ClientDisconnect
   | GatewayResponse.DavePrepareTransition
   | GatewayResponse.DaveExecuteTransition
-  | GatewayResponse.DavePrepareEpoch;
+  | GatewayResponse.DavePrepareEpoch
+  | GatewayResponse.SessionUpdate;
 
 export namespace GatewayRequest {
   type Generic<
@@ -250,6 +266,11 @@ export namespace GatewayRequest {
     VoiceOpCodes.MLS_INVALID_COMMIT_WELCOME,
     Message.MlsInvalidCommitWelcome
   >;
+  export type SessionUpdate = Generic<
+    VoiceOpCodes.SESSION_UPDATE,
+    { codecs: CodecPayloadType[] }
+  >;
+  export type NoRoute = Generic<VoiceOpCodes.NO_ROUTE, Record<string, never>>;
 }
 
 export type GatewayRequest =
@@ -260,4 +281,14 @@ export type GatewayRequest =
   | GatewayRequest.Video
   | GatewayRequest.Speaking
   | GatewayRequest.DaveTransitionReady
-  | GatewayRequest.MlsInvalidCommitWelcome;
+  | GatewayRequest.MlsInvalidCommitWelcome
+  | GatewayRequest.SessionUpdate
+  | GatewayRequest.NoRoute;
+
+export type VoiceDisconnectInfo = {
+  code: number;
+  reason: string;
+  canResume: boolean;
+  needsNewCredentials: boolean;
+  shouldStop: boolean;
+};

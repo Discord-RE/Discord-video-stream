@@ -24,6 +24,7 @@ export enum VoiceOpCodes {
   DAVE_TRANSITION_READY = 23,
   DAVE_PREPARE_EPOCH = 24,
   MLS_INVALID_COMMIT_WELCOME = 31,
+  NO_ROUTE = 32,
 }
 
 export enum VoiceOpCodesBinary {
