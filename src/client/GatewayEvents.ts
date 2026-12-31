@@ -35,13 +35,21 @@ export namespace GatewayEvent {
       token: string;
     }
   >;
+  export type StreamDelete = GatewayEventGeneric<
+    "STREAM_DELETE",
+    {
+      stream_key: string;
+      reason?: string;
+    }
+  >;
 }
 
 export type GatewayEvent =
   | GatewayEvent.VoiceStateUpdate
   | GatewayEvent.VoiceServerUpdate
   | GatewayEvent.StreamCreate
-  | GatewayEvent.StreamServerUpdate;
+  | GatewayEvent.StreamServerUpdate
+  | GatewayEvent.StreamDelete;
 
 export type GatewayEventMap = {
   [E in GatewayEvent as E["t"]]: [E["d"]];

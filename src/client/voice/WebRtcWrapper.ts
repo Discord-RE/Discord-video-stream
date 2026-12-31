@@ -39,6 +39,9 @@ export class WebRtcConnWrapper {
   private _videoPacketizer?: RtpPacketizer;
   private _videoPacer?: PacingHandler;
   private _videoCodec?: SupportedVideoCodec;
+  private _rtxSsrcAdded = false;
+  private _packetizerAudioSsrc?: number;
+  private _packetizerVideoSsrc?: number;
   private _bitrateCalculator = new BitrateCalculator(250);
 
   constructor(mediaConn: BaseMediaConnection) {
@@ -74,6 +77,7 @@ export class WebRtcConnWrapper {
   }
 
   public initWebRtc() {
+    this._webRtcConn?.close();
     this._webRtcConn = new PeerConnection("", {
       iceServers: ["stun:stun.l.google.com:19302"],
     });
@@ -92,6 +96,21 @@ export class WebRtcConnWrapper {
 
   public close() {
     this._webRtcConn?.close();
+    this._webRtcConn = undefined;
+    this._audioTrack = undefined;
+    this._videoTrack = undefined;
+  }
+
+  /** Discard packetizers tied to an old voice session's SSRCs. */
+  public reset() {
+    this.close();
+    this._audioPacketizer = undefined;
+    this._videoPacketizer = undefined;
+    this._videoPacer = undefined;
+    this._videoCodec = undefined;
+    this._rtxSsrcAdded = false;
+    this._packetizerAudioSsrc = undefined;
+    this._packetizerVideoSsrc = undefined;
   }
 
   public get webRtcConn() {
@@ -170,6 +189,19 @@ export class WebRtcConnWrapper {
     if (!this.mediaConnection.webRtcParams)
       throw new Error("WebRTC connection not ready");
     const { audioSsrc, videoSsrc, rtxSsrc } = this.mediaConnection.webRtcParams;
+    const codec = normalizeVideoCodec(videoCodec);
+    if (
+      this._audioPacketizer &&
+      this._videoPacketizer &&
+      this._videoCodec === codec &&
+      this._packetizerAudioSsrc === audioSsrc &&
+      this._packetizerVideoSsrc === videoSsrc
+    ) {
+      // Packetizers are already configured for this session; just reattach them
+      // to the current tracks (e.g. after a WebRTC reconnect).
+      this._setMediaHandler();
+      return;
+    }
     const rtpConfigAudio = new RtpPacketizationConfig(
       audioSsrc,
       "",
@@ -183,7 +215,9 @@ export class WebRtcConnWrapper {
     this._audioPacketizer.addToChain(new RtcpSrReporter(rtpConfigAudio));
     this._audioPacketizer.addToChain(new RtcpNackResponder());
 
-    this._videoCodec = normalizeVideoCodec(videoCodec);
+    this._videoCodec = codec;
+    this._packetizerAudioSsrc = audioSsrc;
+    this._packetizerVideoSsrc = videoSsrc;
     const rtpConfigVideo = new RtpPacketizationConfig(
       videoSsrc,
       "",
@@ -193,7 +227,10 @@ export class WebRtcConnWrapper {
     rtpConfigVideo.playoutDelayId = 5;
     rtpConfigVideo.playoutDelayMin = 0;
     rtpConfigVideo.playoutDelayMax = 10;
-    this._videoDef.addRtxSSRC(videoSsrc, rtxSsrc);
+    if (!this._rtxSsrcAdded) {
+      this._videoDef.addRtxSSRC(videoSsrc, rtxSsrc);
+      this._rtxSsrcAdded = true;
+    }
     switch (this._videoCodec) {
       case "H264":
         this._videoPacketizer = new H264RtpPacketizer(
@@ -224,5 +261,6 @@ export class WebRtcConnWrapper {
     this._videoPacer = new PacingHandler(10 * 1000 * 1000, 2);
     this._videoPacketizer.addToChain(this._videoPacer);
     this._setMediaHandler();
+    this._mediaConn.updateSessionCodecs(this._videoCodec);
   }
 }
